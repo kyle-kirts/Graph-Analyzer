@@ -10,6 +10,7 @@ import scala.Tuple2;
 
 
 public final class App {
+    
     public static void main(String[] args) {
         
         SparkSession spark = SparkSession
@@ -18,10 +19,20 @@ public final class App {
             .master("local")
             .getOrCreate();
 
-        Dataset<String> lines = spark.read().textFile("com-dblp.ungraph.txt");
-        JavaRDD<String> data = lines.javaRDD().filter(line -> line.startsWith("#"));
-        JavaPairRDD<String> edgePairs = data.mapToPair(line -> new Tuple2<>());
-        edgePairs.saveAsTextFile("/edge_pairs");
+
+        spark.sparkContext().setLogLevel("WARN");
+
+        Dataset<String> lines = spark.read().textFile("data/com-dblp.ungraph.txt");
+        JavaRDD<String> data = lines.javaRDD().filter(line -> !line.startsWith("#"));
+        JavaPairRDD<String, String> edgePairs = data.map(line -> line.split("\\s+")).mapToPair(line -> new Tuple2<>(line[0], line[1]));
+        
+        System.out.println(lines.getClass());
+
+        System.out.println(data.getClass());
+        data.take(5).forEach(System.out::println);
+
+        System.out.println(edgePairs.getClass());
+        edgePairs.take(5).forEach(t -> System.out.println(t._1() + " -> " + t._2()));
 
     }
 }
