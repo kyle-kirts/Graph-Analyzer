@@ -3,7 +3,7 @@ package com.mycompany.app;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.spark.api.java.JavaPairRDD;
-import org.apache.spark.sql.Dataset;
+import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -23,6 +23,7 @@ public class AppTest {
                 .appName("AppTest")
                 .config("spark.ui.enabled", "false")
                 .getOrCreate();
+        
         spark.sparkContext().setLogLevel("WARN");
     }
 
@@ -41,7 +42,7 @@ public class AppTest {
 
     @Test 
     public void testInputFilteringComments() {
-        Dataset<String> lines = spark.read().textFile("data/comments.txt");
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/comments.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
@@ -49,7 +50,7 @@ public class AppTest {
 
     @Test
     public void testInputFilteringAlreadyFiltered() {
-        Dataset<String> lines = spark.read().textFile("data/alreadyFiltered.txt");
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/alreadyFiltered.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
@@ -57,7 +58,7 @@ public class AppTest {
 
     @Test
     public void testInputFilteringSelfLoops() {
-        Dataset<String> lines = spark.read().textFile("data/selfLoops.txt");
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/selfLoops.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
@@ -66,7 +67,7 @@ public class AppTest {
 
     @Test 
     public void testInputFilteringDuplicates() {
-        Dataset<String> lines = spark.read().textFile("data/duplicates.txt");
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/duplicates.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
