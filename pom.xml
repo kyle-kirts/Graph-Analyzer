@@ -116,7 +116,7 @@
           <configuration>
             <java>
               <googleJavaFormat>
-                <style>GOOGLE</style>
+                <style>AOSP</style>
               </googleJavaFormat>
               <removeUnusedImports/>
               <importOrder/>

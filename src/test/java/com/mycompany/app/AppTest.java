@@ -12,61 +12,61 @@ import org.junit.jupiter.api.Test;
 /** Unit test for simple App. */
 public class AppTest {
 
-  private static SparkSession spark;
+    private static SparkSession spark;
 
-  @BeforeAll
-  static void startSpark() {
-    spark =
-        SparkSession.builder()
-            .master("local[1]")
-            .appName("AppTest")
-            .config("spark.ui.enabled", "false")
-            .getOrCreate();
+    @BeforeAll
+    static void startSpark() {
+        spark =
+                SparkSession.builder()
+                        .master("local[1]")
+                        .appName("AppTest")
+                        .config("spark.ui.enabled", "false")
+                        .getOrCreate();
 
-    spark.sparkContext().setLogLevel("WARN");
-  }
+        spark.sparkContext().setLogLevel("WARN");
+    }
 
-  @AfterAll
-  static void stopSpark() {
-    spark.stop();
-  }
+    @AfterAll
+    static void stopSpark() {
+        spark.stop();
+    }
 
-  /** Rigorous Test :-) */
-  @Test
-  public void shouldAnswerWithTrue() {
-    assertTrue(true);
-  }
+    /** Rigorous Test :-) */
+    @Test
+    public void shouldAnswerWithTrue() {
+        assertTrue(true);
+    }
 
-  @Test
-  public void testInputFilteringComments() {
-    JavaRDD<String> lines = spark.sparkContext().textFile("data/comments.txt", 2).toJavaRDD();
-    JavaPairRDD<Long, Long> output = App.filterInput(lines);
+    @Test
+    public void testInputFilteringComments() {
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/comments.txt", 2).toJavaRDD();
+        JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
-    assertTrue(output.count() == 5);
-  }
+        assertTrue(output.count() == 5);
+    }
 
-  @Test
-  public void testInputFilteringAlreadyFiltered() {
-    JavaRDD<String> lines =
-        spark.sparkContext().textFile("data/alreadyFiltered.txt", 2).toJavaRDD();
-    JavaPairRDD<Long, Long> output = App.filterInput(lines);
+    @Test
+    public void testInputFilteringAlreadyFiltered() {
+        JavaRDD<String> lines =
+                spark.sparkContext().textFile("data/alreadyFiltered.txt", 2).toJavaRDD();
+        JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
-    assertTrue(output.count() == 5);
-  }
+        assertTrue(output.count() == 5);
+    }
 
-  @Test
-  public void testInputFilteringSelfLoops() {
-    JavaRDD<String> lines = spark.sparkContext().textFile("data/selfLoops.txt", 2).toJavaRDD();
-    JavaPairRDD<Long, Long> output = App.filterInput(lines);
+    @Test
+    public void testInputFilteringSelfLoops() {
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/selfLoops.txt", 2).toJavaRDD();
+        JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
-    assertTrue(output.count() == 5);
-  }
+        assertTrue(output.count() == 5);
+    }
 
-  @Test
-  public void testInputFilteringDuplicates() {
-    JavaRDD<String> lines = spark.sparkContext().textFile("data/duplicates.txt", 2).toJavaRDD();
-    JavaPairRDD<Long, Long> output = App.filterInput(lines);
+    @Test
+    public void testInputFilteringDuplicates() {
+        JavaRDD<String> lines = spark.sparkContext().textFile("data/duplicates.txt", 2).toJavaRDD();
+        JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
-    assertTrue(output.count() == 5);
-  }
+        assertTrue(output.count() == 5);
+    }
 }
