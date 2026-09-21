@@ -103,9 +103,11 @@ public final class App {
         JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joined = edgeDegrees.leftOuterJoin(tv);
         double sumCv = joined.mapToDouble(tuple -> computeClusteringCoef(tuple)).sum();
         double avgCv = sumCv / nodeCount;
-        System.out.println("Average Clustering Coefficient " + avgCv);
-        
+        System.out.println("Average Clustering Coefficient = " + avgCv);
+
         // COUNTING NUMBER OF TRIANGLES
+        long numTriangles = openTriads.join(edgeSet).count() / 3;
+        System.out.println("Number of Triangles = " + numTriangles);
 
         // FRACTION OF CLOSED TRIANGLES
    
