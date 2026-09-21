@@ -1,24 +1,27 @@
 package com.mycompany.app;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
 import org.apache.spark.api.java.JavaPairRDD;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.storage.StorageLevel;
 import scala.Tuple2;
+import org.apache.spark.api.java.Optional;
 
 public final class App {
-    // OPTIMIZATIONS
-    // How should I partition my data? How many partitions?
-    // co-partitoning to help improve shuffles when performing joins/reduceByKey etc.
 
     public static void main(String[] args) {
         SparkSession spark = SparkSession.builder().appName("App").getOrCreate();
         JavaSparkContext sc = JavaSparkContext.fromSparkContext(spark.sparkContext());
         sc.setLogLevel("WARN");
 
-        JavaRDD<String> lines = sc.textFile("data/com-dblp.ungraph.txt", 8);
+        JavaRDD<String> lines = sc.textFile("/PA1/data/dblp_data.txt", 8);
 
         JavaPairRDD<Long, Long> undirectedEdges =
                 filterInput(lines).persist(StorageLevel.MEMORY_ONLY());
@@ -68,7 +71,6 @@ public final class App {
 
         JavaPairRDD<Long, Long> labelFrequencies =
                 labels.mapToPair(tuple -> new Tuple2<>(tuple._2(), 1L)).reduceByKey(Long::sum, 16);
-        // (label, count)
         Tuple2<Long, Long> mostFrequent =
                 labelFrequencies.reduce(
                         (tuple1, tuple2) -> tuple1._2() >= tuple2._2() ? tuple1 : tuple2);
@@ -82,36 +84,31 @@ public final class App {
         System.out.println("The number of nodes in largest component: " + mostFrequentNodeCount);
         System.out.println("The number of edges in largest component: " + mostFrequentEdgeCount);
 
-        // RETREIVING LARGEST COMPONENT INFO
-        // labelFrequencies - create (label, frequency) pair and reduceByKey to sum. Both
-        // transformations, with shuffle
-        // mostFrequent - get the most frequent label with action reduce() getting a single tuple
-        // containing (label, number of nodes) ACTION
-        // largestComponent - transformation
-
         // RETREIVING 2 VALUES NEEDED FOR REMAINING TASK 2
-
-        // COMPUTING AVG. CLUSTERING COEFICIENT
-
-        // COUNTING NUMBER OF TRIANGLES
-
-        // FRACTION OF CLOSED TRIANGLES
-
-        // First compute:
         // d(v):the degree of v
+        // Stored in edgeDegrees -> (v, d(v))
         JavaPairRDD<Long, Long> edgeDegrees =
                 bidirectionalEdges
                         .mapToPair(edge -> new Tuple2<>(edge._1(), 1L))
-                        .reduceByKey(Long::sum, 16);
-        edgeDegrees.take(5).forEach(tuple -> System.out.println(tuple));
+                        .reduceByKey(Long::sum, 16).persist(StorageLevel.MEMORY_ONLY());
+        
         // t(v):the number of pairs of v's neighbors that are also connected
-        // - Find all edge nodes of v
+        // Stored in openTriadCounts -> (v, t(v))
+        JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey(16);
+        JavaPairRDD<Tuple2<Long, Long>, Long> openTriads = nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
+        JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet = undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
+        JavaPairRDD<Long, Long> tv = openTriads.join(edgeSet).mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), 1L)).reduceByKey(Long::sum, 16).persist(StorageLevel.MEMORY_ONLY());
 
-        // - Go through and determine which edge nodes are pairs
+        // COMPUTING AVG. CLUSTERING COEFICIENT
+        JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joined = edgeDegrees.leftOuterJoin(tv);
+        double sumCv = joined.mapToDouble(tuple -> computeClusteringCoef(tuple)).sum();
+        double avgCv = sumCv / nodeCount;
+        System.out.println("Average Clustering Coefficient " + avgCv);
+        
+        // COUNTING NUMBER OF TRIANGLES
 
-        // Average clustering coefficiente.
-        // The count of triangles
-        // Fraction of closed triangles
+        // FRACTION OF CLOSED TRIANGLES
+   
 
         // Calculate and report the diameter (longest shortest path) of this network
         //      - Dikjstra algorithm but modified somehow
@@ -119,6 +116,8 @@ public final class App {
         undirectedEdges.unpersist();
         labels.unpersist();
         bidirectionalEdges.unpersist();
+        edgeDegrees.unpersist();
+        tv.unpersist();
 
         spark.stop();
     }
@@ -146,5 +145,27 @@ public final class App {
         long node_a = Long.parseLong(line[0]);
         long node_b = Long.parseLong(line[1]);
         return node_a < node_b ? new Tuple2<>(node_a, node_b) : new Tuple2<>(node_b, node_a);
+    }
+
+    public static Iterator<Tuple2<Tuple2<Long, Long>, Long>> generateCandidates(Tuple2<Long, Iterable<Long>> tuple) {
+        List<Long> neighbors = new ArrayList<>();
+        tuple._2().forEach(neighbors::add);
+        Collections.sort(neighbors);
+        List<Tuple2<Tuple2<Long, Long>, Long>> candidateOpenTriads = new ArrayList<>();
+        
+        for (int i = 0; i < neighbors.size(); i++) {
+                for (int j = i + 1; j < neighbors.size(); j++) {
+                        candidateOpenTriads.add(new Tuple2<>(new Tuple2<>(neighbors.get(i), neighbors.get(j)), tuple._1()));
+                }
+        }
+
+        return candidateOpenTriads.iterator();
+    }
+
+    // Takes in tuples consisting of (node, (d(v), t(v)))
+    public static double computeClusteringCoef(Tuple2<Long, Tuple2<Long, Optional<Long>>> tuple) {
+        long tv = tuple._2()._2().orElse(0L);
+        long dv = tuple._2()._1();
+        return dv < 2 ? 0.0 : (2.0 * tv) / (dv * (dv - 1));
     }
 }
