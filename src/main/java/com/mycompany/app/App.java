@@ -23,11 +23,10 @@ public final class App {
         // Better layout when I persist and unpersist from memory
         // Would running jobs with schedulers discussed in class have an affect?
 
-        // Set up argument input of file location, defaults to my dblp data in hadoop if no arg given
     public static void main(String[] args) {
         SparkSession spark = SparkSession.builder().appName("App").getOrCreate();
         JavaSparkContext sc = JavaSparkContext.fromSparkContext(spark.sparkContext());
-        sc.setLogLevel("WARN");
+        sc.setLogLevel("ERROR");
 
         String filePath = args.length > 0 ? args[0] : "/PA1/data/dblp_data.txt";
 
@@ -91,20 +90,20 @@ public final class App {
         Long mostFrequentNodeCount = mostFrequent._2();
         Long mostFrequentEdgeCount = undirectedEdges.join(largestComponent).count();
 
+        labels.unpersist();
+
         System.out.println("The number of nodes in largest component: " + mostFrequentNodeCount);
         System.out.println("The number of edges in largest component: " + mostFrequentEdgeCount);
 
         // RETREIVING 2 VALUES NEEDED FOR REMAINING TASK 2
-        // d(v):the degree of v
-        // Stored in edgeDegrees -> (v, d(v))
+        // d(v):the degree of v -> Stored in edgeDegrees -> (v, d(v))
         JavaPairRDD<Long, Long> edgeDegrees =
                 bidirectionalEdges
                         .mapToPair(edge -> new Tuple2<>(edge._1(), 1L))
                         .reduceByKey(Long::sum, 16)
                         .persist(StorageLevel.MEMORY_ONLY());
 
-        // t(v):the number of pairs of v's neighbors that are also connected
-        // Stored in openTriads -> (v, t(v))
+        // t(v):the number of pairs of v's neighbors that are also connected -> Stored in openTriads -> (v, t(v))
         JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey(16);
         JavaPairRDD<Tuple2<Long, Long>, Long> openTriads =
                 nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
@@ -116,6 +115,9 @@ public final class App {
                         .mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), 1L))
                         .reduceByKey(Long::sum, 16)
                         .persist(StorageLevel.MEMORY_ONLY());
+        
+        bidirectionalEdges.unpersist();
+        undirectedEdges.unpersist();
 
         // COMPUTING AVG. CLUSTERING COEFICIENT
         JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joined = edgeDegrees.leftOuterJoin(tv);
@@ -135,12 +137,8 @@ public final class App {
         double fractionClosedTriangles = (double) numTriangles / (numTriangles + openTriadsCount);
         System.out.println("Fraction of Closed Triangles = " + fractionClosedTriangles);
 
-        // Calculate and report the diameter (longest shortest path) of this network
-        //      - Dikjstra algorithm but modified somehow
 
-        undirectedEdges.unpersist();
-        labels.unpersist();
-        bidirectionalEdges.unpersist();
+
         edgeDegrees.unpersist();
         tv.unpersist();
 
