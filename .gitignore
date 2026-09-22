@@ -1,5 +1,6 @@
 target/
-
+spark-events/
+*.sh
 .mvn/wrapper/maven-wrapper.jar
 
 .vscode/
