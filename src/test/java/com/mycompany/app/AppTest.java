@@ -39,7 +39,8 @@ public class AppTest {
 
     @Test
     public void testInputFilteringComments() {
-        JavaRDD<String> lines = spark.sparkContext().textFile("test_data/comments.txt", 2).toJavaRDD();
+        JavaRDD<String> lines =
+                spark.sparkContext().textFile("test_data/comments.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
@@ -56,7 +57,8 @@ public class AppTest {
 
     @Test
     public void testInputFilteringSelfLoops() {
-        JavaRDD<String> lines = spark.sparkContext().textFile("test_data/selfLoops.txt", 2).toJavaRDD();
+        JavaRDD<String> lines =
+                spark.sparkContext().textFile("test_data/selfLoops.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
@@ -64,7 +66,8 @@ public class AppTest {
 
     @Test
     public void testInputFilteringDuplicates() {
-        JavaRDD<String> lines = spark.sparkContext().textFile("test_data/duplicates.txt", 2).toJavaRDD();
+        JavaRDD<String> lines =
+                spark.sparkContext().textFile("test_data/duplicates.txt", 2).toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);

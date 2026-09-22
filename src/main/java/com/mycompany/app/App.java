@@ -5,14 +5,13 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-
 import org.apache.spark.api.java.JavaPairRDD;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.api.java.Optional;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.storage.StorageLevel;
 import scala.Tuple2;
-import org.apache.spark.api.java.Optional;
 
 public final class App {
 
@@ -28,7 +27,7 @@ public final class App {
         JavaRDD<Long> nodes =
                 undirectedEdges
                         .flatMap(pair -> Arrays.asList(pair._1(), pair._2()).iterator())
-                        .distinct(); // Shuffle
+                        .distinct();
 
         long nodeCount = nodes.count();
         long edgeCount = undirectedEdges.count();
@@ -44,7 +43,7 @@ public final class App {
         JavaPairRDD<Long, Long> labels =
                 bidirectionalEdges
                         .keys()
-                        .distinct() // Shuffle
+                        .distinct()
                         .mapToPair(node_1 -> new Tuple2<>(node_1, node_1))
                         .persist(StorageLevel.MEMORY_ONLY());
 
@@ -90,14 +89,22 @@ public final class App {
         JavaPairRDD<Long, Long> edgeDegrees =
                 bidirectionalEdges
                         .mapToPair(edge -> new Tuple2<>(edge._1(), 1L))
-                        .reduceByKey(Long::sum, 16).persist(StorageLevel.MEMORY_ONLY());
-        
+                        .reduceByKey(Long::sum, 16)
+                        .persist(StorageLevel.MEMORY_ONLY());
+
         // t(v):the number of pairs of v's neighbors that are also connected
         // Stored in openTriadCounts -> (v, t(v))
         JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey(16);
-        JavaPairRDD<Tuple2<Long, Long>, Long> openTriads = nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
-        JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet = undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
-        JavaPairRDD<Long, Long> tv = openTriads.join(edgeSet).mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), 1L)).reduceByKey(Long::sum, 16).persist(StorageLevel.MEMORY_ONLY());
+        JavaPairRDD<Tuple2<Long, Long>, Long> openTriads =
+                nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
+        JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet =
+                undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
+        JavaPairRDD<Long, Long> tv =
+                openTriads
+                        .join(edgeSet)
+                        .mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), 1L))
+                        .reduceByKey(Long::sum, 16)
+                        .persist(StorageLevel.MEMORY_ONLY());
 
         // COMPUTING AVG. CLUSTERING COEFICIENT
         JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joined = edgeDegrees.leftOuterJoin(tv);
@@ -106,11 +113,16 @@ public final class App {
         System.out.println("Average Clustering Coefficient = " + avgCv);
 
         // COUNTING NUMBER OF TRIANGLES
-        long numTriangles = openTriads.join(edgeSet).count() / 3;
+        long closedTriads = tv.values().reduce(Long::sum);
+        long numTriangles = closedTriads / 3;
         System.out.println("Number of Triangles = " + numTriangles);
 
         // FRACTION OF CLOSED TRIANGLES
-   
+        long totalTriads =
+                edgeDegrees.values().map(degree -> degree * (degree - 1) / 2).reduce(Long::sum);
+        long openTriadsCount = totalTriads - closedTriads;
+        double fractionClosedTriangles = (double) numTriangles / (numTriangles + openTriadsCount);
+        System.out.println("Fraction of Closed Triangles = " + fractionClosedTriangles);
 
         // Calculate and report the diameter (longest shortest path) of this network
         //      - Dikjstra algorithm but modified somehow
@@ -130,7 +142,7 @@ public final class App {
                 data.map(line -> line.split("\\s+"))
                         .mapToPair(App::orderNodes)
                         .filter(pair -> !pair._1().equals(pair._2()))
-                        .distinct(); // Shuffle
+                        .distinct();
 
         return edgePairs;
     }
@@ -149,16 +161,18 @@ public final class App {
         return node_a < node_b ? new Tuple2<>(node_a, node_b) : new Tuple2<>(node_b, node_a);
     }
 
-    public static Iterator<Tuple2<Tuple2<Long, Long>, Long>> generateCandidates(Tuple2<Long, Iterable<Long>> tuple) {
+    public static Iterator<Tuple2<Tuple2<Long, Long>, Long>> generateCandidates(
+            Tuple2<Long, Iterable<Long>> tuple) {
         List<Long> neighbors = new ArrayList<>();
         tuple._2().forEach(neighbors::add);
         Collections.sort(neighbors);
         List<Tuple2<Tuple2<Long, Long>, Long>> candidateOpenTriads = new ArrayList<>();
-        
+
         for (int i = 0; i < neighbors.size(); i++) {
-                for (int j = i + 1; j < neighbors.size(); j++) {
-                        candidateOpenTriads.add(new Tuple2<>(new Tuple2<>(neighbors.get(i), neighbors.get(j)), tuple._1()));
-                }
+            for (int j = i + 1; j < neighbors.size(); j++) {
+                candidateOpenTriads.add(
+                        new Tuple2<>(new Tuple2<>(neighbors.get(i), neighbors.get(j)), tuple._1()));
+            }
         }
 
         return candidateOpenTriads.iterator();
