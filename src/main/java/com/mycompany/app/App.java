@@ -14,13 +14,24 @@ import org.apache.spark.storage.StorageLevel;
 import scala.Tuple2;
 
 public final class App {
+        // OPTIMIZATIONS
+        // Set up timing
+        // Number of partitions, should keys be hashed to certain partitions?
+        // Should label propogation be a helper?
+        // Should any sub computations in Task 2 be helpers?
+        // Improve variable naming in Task 2
+        // Better layout when I persist and unpersist from memory
+        // Would running jobs with schedulers discussed in class have an affect?
 
+        // Set up argument input of file location, defaults to my dblp data in hadoop if no arg given
     public static void main(String[] args) {
         SparkSession spark = SparkSession.builder().appName("App").getOrCreate();
         JavaSparkContext sc = JavaSparkContext.fromSparkContext(spark.sparkContext());
         sc.setLogLevel("WARN");
 
-        JavaRDD<String> lines = sc.textFile("/PA1/data/dblp_data.txt", 8);
+        String filePath = args.length > 0 ? args[0] : "/PA1/data/dblp_data.txt";
+
+        JavaRDD<String> lines = sc.textFile(filePath, 8);
 
         JavaPairRDD<Long, Long> undirectedEdges =
                 filterInput(lines).persist(StorageLevel.MEMORY_ONLY());
@@ -93,7 +104,7 @@ public final class App {
                         .persist(StorageLevel.MEMORY_ONLY());
 
         // t(v):the number of pairs of v's neighbors that are also connected
-        // Stored in openTriadCounts -> (v, t(v))
+        // Stored in openTriads -> (v, t(v))
         JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey(16);
         JavaPairRDD<Tuple2<Long, Long>, Long> openTriads =
                 nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
