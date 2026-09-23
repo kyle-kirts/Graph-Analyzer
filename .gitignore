@@ -2,7 +2,7 @@ target/
 spark-events/
 *.sh
 .mvn/wrapper/maven-wrapper.jar
-
+NOTES.md
 .vscode/
 
 .DS_Store
