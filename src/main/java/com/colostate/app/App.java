@@ -59,8 +59,12 @@ public final class App {
         // (node, label)
         JavaPairRDD<Long, Long> largestConnectedComponent =
                 labeledComponents.filter(tuple -> tuple._2().equals(mostFrequentLabel._1()));
-        Long largestComponentEdgeCount =
-                undirectedEdges.join(largestConnectedComponent).count();
+        JavaPairRDD<Long, Long> largestComponentEdges = bidirectionalEdges
+                .join(largestConnectedComponent) // (u, (v,label))
+                .mapValues(neighborAndLabel -> neighborAndLabel._1()) // (u,v)(v,u)
+                .persist(StorageLevel.MEMORY_ONLY());
+
+        Long largestComponentEdgeCount = largestComponentEdges.count() / 2;
         Long largestComponentNodeCount = mostFrequentLabel._2();
 
         System.out.println("The number of nodes in largest component: " + largestComponentNodeCount);
@@ -98,9 +102,12 @@ public final class App {
         System.out.println("Number of Triangles = " + numTriangles);
         System.out.println("Fraction of Closed Triangles = " + fractionClosedTriangles);
 
+        // Make starting node random, pass bidirectionalEdges of only the largest component
         // (diameter, furthest_node)
-        Tuple2<Long, Long> result1 = bfs(mostFrequentLabel._1(), sc, bidirectionalEdges);
-        Tuple2<Long, Long> result2 = bfs(result1._2(), sc, bidirectionalEdges);
+        Long startingNode =
+                largestConnectedComponent.keys().takeSample(false, 1).get(0);
+        Tuple2<Long, Long> result1 = bfs(startingNode, sc, largestComponentEdges);
+        Tuple2<Long, Long> result2 = bfs(result1._2(), sc, largestComponentEdges);
 
         System.out.println("This networks diameter (longest shortest path) = " + result2._1());
 
