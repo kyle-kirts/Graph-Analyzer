@@ -59,10 +59,11 @@ public final class App {
                 
                 // (node, label)
                 JavaPairRDD<Long, Long> largestConnectedComponent = labeledComponents.filter(tuple -> tuple._2().equals(mostFrequentLabel._1()));
-                Long singleLargestEdgeCount = undirectedEdges.join(largestConnectedComponent).count();
+                Long largestComponentEdgeCount = undirectedEdges.join(largestConnectedComponent).count();
+                Long largestComponentNodeCount = mostFrequentLabel._2();
 
-                System.out.println("The number of nodes in largest component: " + mostFrequentLabel._2());
-                System.out.println("The number of edges in largest component: " + singleLargestEdgeCount);
+                System.out.println("The number of nodes in largest component: " + largestComponentNodeCount);
+                System.out.println("The number of edges in largest component: " + largestComponentEdgeCount);
                 
                 // d(v)  ->  (node, degree)
                 JavaPairRDD<Long, Long> degrees = bidirectionalEdges

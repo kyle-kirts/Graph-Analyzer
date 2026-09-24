@@ -9,8 +9,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.colostate.app.App;
-
 /** Unit test for simple App. */
 public class AppTest {
 
