@@ -1,4 +1,4 @@
-package com.mycompany.app;
+package com.colostate.app;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +8,8 @@ import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+
+import com.colostate.app.App;
 
 /** Unit test for simple App. */
 public class AppTest {
