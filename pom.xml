@@ -115,9 +115,9 @@
           <version>2.44.4</version>
           <configuration>
             <java>
-              <googleJavaFormat>
-                <style>AOSP</style>
-              </googleJavaFormat>
+              <palantirJavaFormat>
+                <style>PALANTIR</style>
+              </palantirJavaFormat>
               <removeUnusedImports/>
               <importOrder/>
               <trimTrailingWhitespace/>

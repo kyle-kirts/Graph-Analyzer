@@ -16,12 +16,11 @@ public class AppTest {
 
     @BeforeAll
     static void startSpark() {
-        spark =
-                SparkSession.builder()
-                        .master("local[1]")
-                        .appName("AppTest")
-                        .config("spark.ui.enabled", "false")
-                        .getOrCreate();
+        spark = SparkSession.builder()
+                .master("local[1]")
+                .appName("AppTest")
+                .config("spark.ui.enabled", "false")
+                .getOrCreate();
 
         spark.sparkContext().setLogLevel("WARN");
     }
@@ -48,8 +47,9 @@ public class AppTest {
 
     @Test
     public void testInputFilteringAlreadyFiltered() {
-        JavaRDD<String> lines =
-                spark.sparkContext().textFile("test_data/alreadyFiltered.txt", 2).toJavaRDD();
+        JavaRDD<String> lines = spark.sparkContext()
+                .textFile("test_data/alreadyFiltered.txt", 2)
+                .toJavaRDD();
         JavaPairRDD<Long, Long> output = App.filterInput(lines);
 
         assertTrue(output.count() == 5);
