@@ -71,7 +71,7 @@ public final class App {
         System.out.println("The number of nodes in largest component: " + largestComponentNodeCount);
         System.out.println("The number of edges in largest component: " + largestComponentEdgeCount);
 
-        // d(v)  ->  (node, degree)
+        // d(v)  ->  (node, d(v))
         JavaPairRDD<Long, Long> degrees =
                 bidirectionalEdges.mapValues(value -> 1L).reduceByKey(Long::sum, NUM_PARTITIONS);
 
@@ -86,7 +86,7 @@ public final class App {
 
         double avgCv = computerAvgClusteringCoef(triplesAtV, numNeighborsConnected, nodeCount);
         long numTriangles = countTriangles(totalClosedTriples);
-        double fractionClosedTriangles = computeFractionClosedTriangles(totalTriples, totalClosedTriples, numTriangles);
+        double fractionClosedTriangles = computeFractionClosedTriangles(totalTriples, totalClosedTriples);
 
         System.out.println("Average Clustering Coefficient = " + avgCv);
         System.out.println("Number of Triangles = " + numTriangles);
@@ -149,6 +149,7 @@ public final class App {
         return !changedLabels.isEmpty();
     }
 
+    // C(d(v),)
     public static long triplesAt(long degree) {
         return degree * (degree - 1) / 2;
     }
@@ -208,9 +209,8 @@ public final class App {
         return totalClosedTriples / 3;
     }
 
-    public static double computeFractionClosedTriangles(long totalTriples, Long totalClosedTriples, long numTriangles) {
-        long totalOpenTriples = totalTriples - totalClosedTriples;
-        return (double) numTriangles / (numTriangles + totalOpenTriples);
+    public static double computeFractionClosedTriangles(long totalTriples, Long totalClosedTriples) {
+        return (double) totalClosedTriples / totalTriples;
     }
 
     public static long doubleBFS(
