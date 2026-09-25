@@ -1,0 +1,9 @@
+# Component A: triangle 1-2-3
+1 2
+2 3
+3 1
+# Component B: one edge, written high-to-low
+11 10
+# Component C: path 22-21-20, smallest ID at the far end
+22 21
+21 20

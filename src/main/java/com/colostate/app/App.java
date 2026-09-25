@@ -5,21 +5,23 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import org.apache.spark.HashPartitioner;
+import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaPairRDD;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
 import org.apache.spark.api.java.Optional;
-import org.apache.spark.sql.SparkSession;
 import org.apache.spark.storage.StorageLevel;
 import scala.Tuple2;
 
 public final class App {
 
-    public static final int NUM_PARTITIONS = 16;
+    public static final int NUM_PARTITIONS = 10;
 
     public static void main(String[] args) {
-        SparkSession spark = SparkSession.builder().appName("SparkPA1").getOrCreate();
-        JavaSparkContext sc = JavaSparkContext.fromSparkContext(spark.sparkContext());
+        SparkConf sparkConfig = new SparkConf().setAppName("SparkPA1");
+        JavaSparkContext sc = new JavaSparkContext(sparkConfig);
+        HashPartitioner partitioner = new HashPartitioner(NUM_PARTITIONS);
         sc.setLogLevel("ERROR");
 
         long startTime = System.nanoTime();
@@ -33,7 +35,7 @@ public final class App {
         JavaPairRDD<Long, Long> reversedEdges = undirectedEdges.mapToPair(pair -> new Tuple2<>(pair._2(), pair._1()));
         // (u,v)(v,u)
         JavaPairRDD<Long, Long> bidirectionalEdges =
-                undirectedEdges.union(reversedEdges).persist(StorageLevel.MEMORY_ONLY());
+                undirectedEdges.union(reversedEdges).partitionBy(partitioner).persist(StorageLevel.MEMORY_ONLY());
         // (u,u)
         JavaPairRDD<Long, Long> initialLabels = bidirectionalEdges
                 .mapToPair(edge -> new Tuple2<>(edge._1(), edge._1()))
@@ -47,18 +49,17 @@ public final class App {
         System.out.println("The number of unique edges is: " + edgeCount);
 
         // (node, component_label)
-        JavaPairRDD<Long, Long> labeledComponents = labelNodes(initialLabels, bidirectionalEdges);
+        JavaPairRDD<Long, Long> labeledNodes = labelNodes(initialLabels, bidirectionalEdges);
         // (label, frequency)
-        JavaPairRDD<Long, Long> labelFrequencies = labeledComponents
-                .mapToPair(tuple -> new Tuple2<>(tuple._2(), 1L))
-                .reduceByKey(Long::sum, NUM_PARTITIONS);
+        JavaPairRDD<Long, Long> labelFrequencies =
+                labeledNodes.mapToPair(tuple -> new Tuple2<>(tuple._2(), 1L)).reduceByKey(Long::sum, NUM_PARTITIONS);
         // (label, frequency)
         Tuple2<Long, Long> mostFrequentLabel =
                 labelFrequencies.reduce((tuple1, tuple2) -> tuple1._2() >= tuple2._2() ? tuple1 : tuple2);
 
         // (node, label)
         JavaPairRDD<Long, Long> largestConnectedComponent =
-                labeledComponents.filter(tuple -> tuple._2().equals(mostFrequentLabel._1()));
+                labeledNodes.filter(tuple -> tuple._2().equals(mostFrequentLabel._1()));
         JavaPairRDD<Long, Long> largestComponentEdges = bidirectionalEdges
                 .join(largestConnectedComponent) // (u, (v,label))
                 .mapValues(neighborAndLabel -> neighborAndLabel._1()) // (u,v)(v,u)
@@ -77,19 +78,8 @@ public final class App {
         // C(d(v), 2) = d(v)(d(v) - 1) / 2  ->  (node, number of triples at v)
         JavaPairRDD<Long, Long> triplesAtV = degrees.mapValues(App::triplesAt).persist(StorageLevel.MEMORY_ONLY());
 
-        // (node, (neighbor1, ... , neighborN))
-        JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey(); //
-        // ((neighbor1, neighbor2), node)
-        JavaPairRDD<Tuple2<Long, Long>, Long> candidatePairs =
-                nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
-        // ((u,v), 1)
-        JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet = undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
-        // t(v)  ->  (node, sum)
-        JavaPairRDD<Long, Long> numNeighborsConnected = candidatePairs
-                .join(edgeSet)
-                .mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), tuple._2()._2()))
-                .reduceByKey(Long::sum, NUM_PARTITIONS)
-                .persist(StorageLevel.MEMORY_ONLY());
+        // t(v)  ->  (v, t(v))
+        JavaPairRDD<Long, Long> numNeighborsConnected = computeConnectedNeighbors(bidirectionalEdges, undirectedEdges);
 
         long totalTriples = triplesAtV.values().reduce(Long::sum);
         long totalClosedTriples = numNeighborsConnected.values().reduce(Long::sum);
@@ -102,21 +92,14 @@ public final class App {
         System.out.println("Number of Triangles = " + numTriangles);
         System.out.println("Fraction of Closed Triangles = " + fractionClosedTriangles);
 
-        // Make starting node random, pass bidirectionalEdges of only the largest component
-        // (diameter, furthest_node)
-        Long startingNode =
-                largestConnectedComponent.keys().takeSample(false, 1).get(0);
-        Tuple2<Long, Long> result1 = bfs(startingNode, sc, largestComponentEdges);
-        Tuple2<Long, Long> result2 = bfs(result1._2(), sc, largestComponentEdges);
+        Long diameter = doubleBFS(sc, largestConnectedComponent, largestComponentEdges);
 
-        System.out.println("This networks diameter (longest shortest path) = " + result2._1());
+        System.out.println("This networks diameter (longest shortest path) = " + diameter);
 
         long endTime = System.nanoTime();
         long durationInNanoseconds = endTime - startTime;
         long durationInMilliseconds = durationInNanoseconds / 1_000_000;
         System.out.println("Execution time: " + durationInMilliseconds + " ms");
-
-        spark.stop();
     }
 
     public static JavaPairRDD<Long, Long> filterInput(JavaRDD<String> raw) {
@@ -170,6 +153,25 @@ public final class App {
         return degree * (degree - 1) / 2;
     }
 
+    public static JavaPairRDD<Long, Long> computeConnectedNeighbors(
+            JavaPairRDD<Long, Long> bidirectionalEdges, JavaPairRDD<Long, Long> undirectedEdges) {
+        // (node, (neighbor1, ... , neighborN))
+        JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey();
+        // ((neighbor1, neighbor2), node)
+        JavaPairRDD<Tuple2<Long, Long>, Long> candidatePairs =
+                nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
+        // ((u,v), 1)
+        JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet = undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
+        // t(v)  ->  (v, t(v))
+        JavaPairRDD<Long, Long> numNeighborsConnected = candidatePairs
+                .join(edgeSet)
+                .mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), tuple._2()._2()))
+                .reduceByKey(Long::sum, NUM_PARTITIONS)
+                .persist(StorageLevel.MEMORY_ONLY());
+
+        return numNeighborsConnected;
+    }
+
     public static Iterator<Tuple2<Tuple2<Long, Long>, Long>> generateCandidates(Tuple2<Long, Iterable<Long>> tuple) {
         List<Long> neighbors = new ArrayList<>();
         tuple._2().forEach(neighbors::add);
@@ -187,7 +189,7 @@ public final class App {
 
     public static double computerAvgClusteringCoef(
             JavaPairRDD<Long, Long> triplesAtV, JavaPairRDD<Long, Long> numNeighborsConnected, Long nodeCount) {
-        // (node, (C(dv), 2), t(v))
+        // (node, (C(dv, 2), t(v))
         JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joinedVariables =
                 triplesAtV.leftOuterJoin(numNeighborsConnected);
         double sumCv = joinedVariables
@@ -209,6 +211,19 @@ public final class App {
     public static double computeFractionClosedTriangles(long totalTriples, Long totalClosedTriples, long numTriangles) {
         long totalOpenTriples = totalTriples - totalClosedTriples;
         return (double) numTriangles / (numTriangles + totalOpenTriples);
+    }
+
+    public static long doubleBFS(
+            JavaSparkContext sc,
+            JavaPairRDD<Long, Long> largestConnectedComponent,
+            JavaPairRDD<Long, Long> largestComponentEdges) {
+        Long startingNode =
+                largestConnectedComponent.keys().takeSample(false, 1).get(0);
+        // (diameter, furthest_node)
+        Tuple2<Long, Long> result1 = bfs(startingNode, sc, largestComponentEdges);
+        Tuple2<Long, Long> result2 = bfs(result1._2(), sc, largestComponentEdges);
+
+        return result2._1();
     }
 
     public static Tuple2<Long, Long> bfs(Long startingNode, JavaSparkContext sc, JavaPairRDD<Long, Long> edges) {
