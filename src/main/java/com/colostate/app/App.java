@@ -30,13 +30,11 @@ public final class App {
 
         JavaRDD<String> raw = sc.textFile(filePath, NUM_PARTITIONS);
 
-        // (u,v)
         JavaPairRDD<Long, Long> undirectedEdges = filterInput(raw).persist(StorageLevel.MEMORY_ONLY());
         JavaPairRDD<Long, Long> reversedEdges = undirectedEdges.mapToPair(pair -> new Tuple2<>(pair._2(), pair._1()));
-        // (u,v)(v,u)
         JavaPairRDD<Long, Long> bidirectionalEdges =
                 undirectedEdges.union(reversedEdges).partitionBy(partitioner).persist(StorageLevel.MEMORY_ONLY());
-        // (u,u)
+
         JavaPairRDD<Long, Long> initialLabels = bidirectionalEdges
                 .mapToPair(edge -> new Tuple2<>(edge._1(), edge._1()))
                 .reduceByKey((a, b) -> a, NUM_PARTITIONS)
@@ -48,21 +46,18 @@ public final class App {
         System.out.println("The number of unique nodes is: " + nodeCount);
         System.out.println("The number of unique edges is: " + edgeCount);
 
-        // (node, component_label)
+
         JavaPairRDD<Long, Long> labeledNodes = labelNodes(initialLabels, bidirectionalEdges);
-        // (label, frequency)
         JavaPairRDD<Long, Long> labelFrequencies =
                 labeledNodes.mapToPair(tuple -> new Tuple2<>(tuple._2(), 1L)).reduceByKey(Long::sum, NUM_PARTITIONS);
-        // (label, frequency)
         Tuple2<Long, Long> mostFrequentLabel =
                 labelFrequencies.reduce((tuple1, tuple2) -> tuple1._2() >= tuple2._2() ? tuple1 : tuple2);
 
-        // (node, label)
         JavaPairRDD<Long, Long> largestConnectedComponent =
                 labeledNodes.filter(tuple -> tuple._2().equals(mostFrequentLabel._1()));
         JavaPairRDD<Long, Long> largestComponentEdges = bidirectionalEdges
-                .join(largestConnectedComponent) // (u, (v,label))
-                .mapValues(neighborAndLabel -> neighborAndLabel._1()) // (u,v)(v,u)
+                .join(largestConnectedComponent)
+                .mapValues(neighborAndLabel -> neighborAndLabel._1())
                 .persist(StorageLevel.MEMORY_ONLY());
 
         Long largestComponentEdgeCount = largestComponentEdges.count() / 2;
@@ -71,14 +66,11 @@ public final class App {
         System.out.println("The number of nodes in largest component: " + largestComponentNodeCount);
         System.out.println("The number of edges in largest component: " + largestComponentEdgeCount);
 
-        // d(v)  ->  (node, d(v))
         JavaPairRDD<Long, Long> degrees =
                 bidirectionalEdges.mapValues(value -> 1L).reduceByKey(Long::sum, NUM_PARTITIONS);
 
-        // C(d(v), 2) = d(v)(d(v) - 1) / 2  ->  (node, number of triples at v)
         JavaPairRDD<Long, Long> triplesAtV = degrees.mapValues(App::triplesAt).persist(StorageLevel.MEMORY_ONLY());
 
-        // t(v)  ->  (v, t(v))
         JavaPairRDD<Long, Long> numNeighborsConnected = computeConnectedNeighbors(bidirectionalEdges, undirectedEdges);
 
         long totalTriples = triplesAtV.values().reduce(Long::sum);
@@ -149,21 +141,17 @@ public final class App {
         return !changedLabels.isEmpty();
     }
 
-    // C(d(v),)
     public static long triplesAt(long degree) {
         return degree * (degree - 1) / 2;
     }
 
     public static JavaPairRDD<Long, Long> computeConnectedNeighbors(
             JavaPairRDD<Long, Long> bidirectionalEdges, JavaPairRDD<Long, Long> undirectedEdges) {
-        // (node, (neighbor1, ... , neighborN))
+
         JavaPairRDD<Long, Iterable<Long>> nodeNeighbors = bidirectionalEdges.groupByKey();
-        // ((neighbor1, neighbor2), node)
         JavaPairRDD<Tuple2<Long, Long>, Long> candidatePairs =
                 nodeNeighbors.flatMapToPair(tuple -> generateCandidates(tuple));
-        // ((u,v), 1)
         JavaPairRDD<Tuple2<Long, Long>, Long> edgeSet = undirectedEdges.mapToPair(edge -> new Tuple2<>(edge, 1L));
-        // t(v)  ->  (v, t(v))
         JavaPairRDD<Long, Long> numNeighborsConnected = candidatePairs
                 .join(edgeSet)
                 .mapToPair(tuple -> new Tuple2<>(tuple._2()._1(), tuple._2()._2()))
@@ -190,7 +178,6 @@ public final class App {
 
     public static double computerAvgClusteringCoef(
             JavaPairRDD<Long, Long> triplesAtV, JavaPairRDD<Long, Long> numNeighborsConnected, Long nodeCount) {
-        // (node, (C(dv, 2), t(v))
         JavaPairRDD<Long, Tuple2<Long, Optional<Long>>> joinedVariables =
                 triplesAtV.leftOuterJoin(numNeighborsConnected);
         double sumCv = joinedVariables
@@ -219,7 +206,6 @@ public final class App {
             JavaPairRDD<Long, Long> largestComponentEdges) {
         Long startingNode =
                 largestConnectedComponent.keys().takeSample(false, 1).get(0);
-        // (diameter, furthest_node)
         Tuple2<Long, Long> result1 = bfs(startingNode, sc, largestComponentEdges);
         Tuple2<Long, Long> result2 = bfs(result1._2(), sc, largestComponentEdges);
 
