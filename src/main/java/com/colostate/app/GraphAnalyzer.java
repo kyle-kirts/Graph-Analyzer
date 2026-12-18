@@ -14,12 +14,12 @@ import org.apache.spark.api.java.Optional;
 import org.apache.spark.storage.StorageLevel;
 import scala.Tuple2;
 
-public final class App {
+public final class GraphAnalyzer {
 
     public static final int NUM_PARTITIONS = 10;
 
     public static void main(String[] args) {
-        SparkConf sparkConfig = new SparkConf().setAppName("SparkPA1");
+        SparkConf sparkConfig = new SparkConf().setAppName("graph-analyzer");
         JavaSparkContext sc = new JavaSparkContext(sparkConfig);
         HashPartitioner partitioner = new HashPartitioner(NUM_PARTITIONS);
         sc.setLogLevel("ERROR");
@@ -46,7 +46,6 @@ public final class App {
         System.out.println("The number of unique nodes is: " + nodeCount);
         System.out.println("The number of unique edges is: " + edgeCount);
 
-
         JavaPairRDD<Long, Long> labeledNodes = labelNodes(initialLabels, bidirectionalEdges);
         JavaPairRDD<Long, Long> labelFrequencies =
                 labeledNodes.mapToPair(tuple -> new Tuple2<>(tuple._2(), 1L)).reduceByKey(Long::sum, NUM_PARTITIONS);
@@ -69,7 +68,8 @@ public final class App {
         JavaPairRDD<Long, Long> degrees =
                 bidirectionalEdges.mapValues(value -> 1L).reduceByKey(Long::sum, NUM_PARTITIONS);
 
-        JavaPairRDD<Long, Long> triplesAtV = degrees.mapValues(App::triplesAt).persist(StorageLevel.MEMORY_ONLY());
+        JavaPairRDD<Long, Long> triplesAtV =
+                degrees.mapValues(GraphAnalyzer::triplesAt).persist(StorageLevel.MEMORY_ONLY());
 
         JavaPairRDD<Long, Long> numNeighborsConnected = computeConnectedNeighbors(bidirectionalEdges, undirectedEdges);
 
@@ -86,7 +86,7 @@ public final class App {
 
         Long diameter = doubleBFS(sc, largestConnectedComponent, largestComponentEdges);
 
-        System.out.println("This networks diameter (longest shortest path) = " + diameter);
+        System.out.println("Largest connected component diameter (longest shortest path) = " + diameter);
 
         long endTime = System.nanoTime();
         long durationInNanoseconds = endTime - startTime;
@@ -97,7 +97,7 @@ public final class App {
     public static JavaPairRDD<Long, Long> filterInput(JavaRDD<String> raw) {
         JavaRDD<String> data = raw.filter(line -> !line.startsWith("#"));
         JavaPairRDD<Long, Long> edgePairs = data.map(line -> line.split("\\s+"))
-                .mapToPair(App::orderNodes)
+                .mapToPair(GraphAnalyzer::orderNodes)
                 .distinct()
                 .filter(pair -> !pair._1().equals(pair._2()));
 
