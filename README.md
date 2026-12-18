@@ -34,7 +34,7 @@ spark-submit --class com.colostate.app.GraphAnalyzer --master "local[*]" \
 
 **Input Format:**
 
-The application expects input files to be made up of rows where a row represents an edge pair separated by a space dilimeter. E.g row '1 2' indicating an edge between node 1 and node 2. Below is an example of a valid input representing a single connected component in a tree shape.
+The application expects input files to be made up of rows where a row represents an edge pair separated by a whitespace delimiter. E.g row '1 2' indicating an edge between node 1 and node 2. Below is an example of a valid input representing a single connected component in a tree shape.
 
 ```text
 #       1
